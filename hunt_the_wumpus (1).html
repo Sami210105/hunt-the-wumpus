@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hunt the Wumpus</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323:wght@400&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #07070f;
+    color: #e8e8f0;
+    font-family: 'VT323', monospace;
+    overflow: hidden;
+  }
+
+  /* ── LAYOUT ──────────────────────────────── */
+  #app {
+    display: grid;
+    grid-template-rows: 44px 1fr;
+    grid-template-columns: 1fr;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  /* title row */
+  #title-bar {
+    grid-column: 1/-1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #0d0d1a;
+    border-bottom: 1px solid #2a2a4a;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 12px;
+    color: #f5c842;
+    letter-spacing: 3px;
+    user-select: none;
+  }
+
+  #body {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    grid-template-rows: 1fr;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  /* ── LEFT: MAP ───────────────────────────── */
+  #map-panel {
+    background: #0a0a14;
+    border-right: 1px solid #1e1e3a;
+    display: flex;
+    flex-direction: column;
+    padding: 14px 12px;
+    gap: 10px;
+    overflow: hidden;
+  }
+  #map-title {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 8px;
+    color: #555577;
+    letter-spacing: 1px;
+  }
+  #cave-map {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 5px;
+    flex: 1;
+    align-content: start;
+  }
+  .room-cell {
+    aspect-ratio: 1;
+    background: #111128;
+    border: 1px solid #1e1e3a;
+    border-radius: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    cursor: pointer;
+    transition: border-color 0.12s, background 0.12s, transform 0.08s;
+    position: relative;
+    user-select: none;
+  }
+  .room-cell .rnum {
+    position: absolute;
+    bottom: 2px;
+    right: 4px;
+    font-size: 11px;
+    color: #2e2e55;
+    line-height: 1;
+  }
+  .room-cell.fog { background: #09090f; border-color: #111122; cursor: default; }
+  .room-cell.fog .rnum { color: #1a1a33; }
+  .room-cell.visited { background: #141430; border-color: #252550; }
+  .room-cell.current {
+    background: #0d2d5a;
+    border-color: #f5c842;
+    box-shadow: 0 0 8px rgba(245,200,66,0.35);
+  }
+  .room-cell.hazard { background: #1f0808; border-color: #3a1010; }
+  .room-cell.adjacent:not(.current):hover {
+    border-color: #1abc9c;
+    background: #0d2a25;
+    transform: scale(1.06);
+  }
+
+  /* legend */
+  #legend {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 4px;
+  }
+  .leg-row { display: flex; align-items: center; gap: 8px; font-size: 15px; color: #666688; }
+  .leg-icon { width: 20px; text-align: center; font-size: 17px; }
+
+  /* ── RIGHT: GAME PANEL ───────────────────── */
+  #game-panel {
+    display: grid;
+    grid-template-rows: auto 1fr auto auto auto;
+    padding: 14px 18px;
+    gap: 12px;
+    overflow: hidden;
+    background: #0a0a12;
+  }
+
+  /* status */
+  #status-bar {
+    display: flex;
+    gap: 24px;
+    align-items: center;
+    padding: 8px 14px;
+    background: #0f0f22;
+    border: 1px solid #252545;
+    border-radius: 7px;
+    font-size: 20px;
+  }
+  .stat { display: flex; align-items: center; gap: 7px; }
+  .stat-label { color: #666688; font-size: 16px; }
+  .stat-val { color: #f5c842; font-weight: bold; }
+  #new-btn {
+    margin-left: auto;
+    background: transparent;
+    color: #f5c842;
+    border: 1px solid #f5c842;
+    border-radius: 5px;
+    padding: 4px 14px;
+    font-family: 'VT323', monospace;
+    font-size: 18px;
+    cursor: pointer;
+    transition: background 0.12s;
+  }
+  #new-btn:hover { background: #1a150a; }
+
+  /* log */
+  #log-box {
+    background: #0d0d1e;
+    border: 1px solid #1e1e3a;
+    border-radius: 7px;
+    padding: 10px 14px;
+    overflow-y: auto;
+    font-size: 19px;
+    line-height: 1.55;
+    min-height: 0;
+  }
+  #log-box .entry { padding: 1px 0; }
+  .warn  { color: #e67e22; }
+  .danger{ color: #c0392b; }
+  .good  { color: #27ae60; }
+  .info  { color: #1abc9c; }
+  .sys   { color: #555577; font-size: 16px; }
+
+  /* hints */
+  #hint-box {
+    padding: 8px 14px;
+    background: #0c0c1a;
+    border: 1px solid #1e1e3a;
+    border-radius: 7px;
+    font-size: 18px;
+    color: #8888aa;
+    line-height: 1.5;
+  }
+
+  /* actions */
+  #actions {
+    background: #0f0f22;
+    border: 1px solid #252545;
+    border-radius: 7px;
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .act-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .act-label { color: #555577; font-size: 16px; min-width: 80px; }
+  .btn {
+    background: #141432;
+    color: #c8c8e8;
+    border: 1px solid #303060;
+    border-radius: 5px;
+    padding: 5px 15px;
+    font-family: 'VT323', monospace;
+    font-size: 19px;
+    cursor: pointer;
+    transition: background 0.1s, border-color 0.1s, transform 0.07s;
+  }
+  .btn:hover { background: #1e1e50; border-color: #1abc9c; }
+  .btn:active { transform: scale(0.96); }
+  .btn.shoot { border-color: #5a1515; color: #c0392b; }
+  .btn.shoot:hover { background: #1f0505; border-color: #e74c3c; color: #e74c3c; }
+
+  /* ── GAME OVER OVERLAY ───────────────────── */
+  #overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.88);
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 20px;
+    z-index: 100;
+  }
+  #overlay.show { display: flex; }
+  .go-ascii {
+    font-family: 'VT323', monospace;
+    font-size: 22px;
+    white-space: pre;
+    text-align: center;
+    line-height: 1.2;
+  }
+  #go-msg {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 14px;
+    text-align: center;
+    line-height: 2.2;
+  }
+  #go-msg small { font-size: 9px; color: #666688; display: block; margin-top: 4px; }
+  .big-btn {
+    background: transparent;
+    border: 1px solid #f5c842;
+    color: #f5c842;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 11px;
+    padding: 12px 28px;
+    cursor: pointer;
+    border-radius: 5px;
+    transition: background 0.12s;
+  }
+  .big-btn:hover { background: #1a150a; }
+
+  /* scrollbar */
+  #log-box::-webkit-scrollbar { width: 4px; }
+  #log-box::-webkit-scrollbar-track { background: transparent; }
+  #log-box::-webkit-scrollbar-thumb { background: #252545; border-radius: 2px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="title-bar">&#x25BA; &nbsp; HUNT &nbsp; THE &nbsp; WUMPUS &nbsp; &#x25C4;</div>
+  <div id="body">
+
+    <!-- LEFT MAP -->
+    <div id="map-panel">
+      <div id="map-title">CAVE MAP</div>
+      <div id="cave-map"></div>
+      <div id="legend">
+        <div class="leg-row"><span class="leg-icon">⊕</span> You</div>
+        <div class="leg-row"><span class="leg-icon">·</span> Visited room</div>
+        <div class="leg-row"><span class="leg-icon" style="color:#c0392b">●</span> Pit (revealed)</div>
+        <div class="leg-row"><span class="leg-icon" style="color:#8e44ad">◉</span> Bats (revealed)</div>
+        <div class="leg-row"><span class="leg-icon" style="color:#1e1e3a">▪</span> Unexplored</div>
+      </div>
+    </div>
+
+    <!-- RIGHT PANEL -->
+    <div id="game-panel">
+      <div id="status-bar">
+        <div class="stat"><span class="stat-label">Room:</span><span class="stat-val" id="s-room">?</span></div>
+        <div class="stat"><span class="stat-label">Arrows:</span><span class="stat-val" id="s-arrows">5</span></div>
+        <div class="stat"><span class="stat-label">Kills:</span><span class="stat-val" id="s-kills">0</span></div>
+        <button id="new-btn" onclick="initGame()">&#x21BA; New Cave</button>
+      </div>
+
+      <div id="log-box"></div>
+
+      <div id="hint-box">Sensing the cave...</div>
+
+      <div id="actions">
+        <div class="act-row">
+          <span class="act-label">MOVE &#x2192;</span>
+          <div id="move-btns"></div>
+        </div>
+        <div class="act-row">
+          <span class="act-label">SHOOT &#x2192;</span>
+          <div id="shoot-btns"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- OVERLAY -->
+<div id="overlay">
+  <div class="go-ascii" id="go-ascii"></div>
+  <div id="go-msg"></div>
+  <button class="big-btn" onclick="initGame()">&#x21BA; Play Again</button>
+</div>
+
+<script>
+const ADJ = [
+  [1,4,7],[0,2,9],[1,3,11],[2,4,13],[0,3,5],
+  [4,6,14],[5,7,16],[0,6,8],[7,9,17],[1,8,10],
+  [9,11,18],[2,10,12],[11,13,19],[3,12,14],[5,13,15],
+  [14,16,19],[6,15,17],[8,16,18],[10,17,19],[12,15,18]
+];
+let player,wumpus,pits,bats,arrows,kills,log,active,revealed;
+
+function rnd(n){return Math.floor(Math.random()*n);}
+function shuffle(a){for(let i=a.length-1;i>0;i--){let j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;}
+
+function initGame(){
+  const pos=shuffle([...Array(20).keys()]);
+  player=pos[0]; wumpus=pos[1]; pits=[pos[2],pos[3]]; bats=[pos[4],pos[5]];
+  arrows=5; kills=0; log=[]; active=true; revealed=new Set([player]);
+  document.getElementById('overlay').classList.remove('show');
+  addLog('You enter room '+(player+1)+'. The hunt begins...','info');
+  addLog('Find and shoot the Wumpus before arrows run out.','sys');
+  render();
+}
+
+function addLog(msg,cls=''){log.unshift({msg,cls});if(log.length>60)log.pop();}
+
+function render(){
+  document.getElementById('s-room').textContent=player+1;
+  document.getElementById('s-arrows').textContent=arrows;
+  document.getElementById('s-kills').textContent=kills;
+  renderMap(); renderLog(); renderActions(); renderHints();
+}
+
+function renderMap(){
+  const map=document.getElementById('cave-map');
+  map.innerHTML='';
+  const neighbors=ADJ[player];
+  for(let i=0;i<20;i++){
+    const cell=document.createElement('div');
+    cell.className='room-cell';
+    const num=document.createElement('span');
+    num.className='rnum'; num.textContent=i+1;
+    cell.appendChild(num);
+    if(!revealed.has(i)){
+      cell.classList.add('fog');
+    } else {
+      cell.classList.add('visited');
+      if(i===player) cell.classList.add('current');
+      if(pits.includes(i)||bats.includes(i)) cell.classList.add('hazard');
+      const icon=document.createElement('span');
+      if(i===player) icon.textContent='⊕';
+      else if(pits.includes(i)){icon.textContent='●';icon.style.color='#c0392b';}
+      else if(bats.includes(i)){icon.textContent='◉';icon.style.color='#8e44ad';}
+      else icon.textContent='·';
+      cell.insertBefore(icon,num);
+      if(neighbors.includes(i)&&i!==player){
+        cell.classList.add('adjacent');
+        cell.onclick=()=>movePlayer(i);
+      }
+    }
+    map.appendChild(cell);
+  }
+}
+
+function renderLog(){
+  const box=document.getElementById('log-box');
+  box.innerHTML=log.map(e=>`<div class="entry ${e.cls}">${e.msg}</div>`).join('');
+}
+
+function renderActions(){
+  const nb=ADJ[player];
+  document.getElementById('move-btns').innerHTML=nb.map(r=>`<button class="btn" onclick="movePlayer(${r})">Room ${r+1}</button>`).join('');
+  document.getElementById('shoot-btns').innerHTML=nb.map(r=>`<button class="btn shoot" onclick="shootArrow(${r})">&#x2192; ${r+1}</button>`).join('');
+}
+
+function renderHints(){
+  const nb=ADJ[player]; const hints=[];
+  if(nb.includes(wumpus)) hints.push('&#x26A0; Putrid stench fills the air... the Wumpus is NEAR!');
+  if(nb.some(r=>pits.includes(r))) hints.push('&#x1F4A8; A cold draft seeps from the darkness... pit ahead!');
+  if(nb.some(r=>bats.includes(r))) hints.push('&#x1F987; You hear the rustle of giant wings nearby...');
+  document.getElementById('hint-box').innerHTML=hints.length?hints.join('<br>'):'The cave is silent. Safe for now.';
+}
+
+function movePlayer(t){
+  if(!active||!ADJ[player].includes(t))return;
+  player=t; revealed.add(t);
+  addLog('You move to room '+(t+1)+'.');
+  if(bats.includes(player)){
+    const nr=rnd(20); player=nr; revealed.add(nr);
+    addLog('SWOOSH! Giant bats carry you to room '+(nr+1)+'!','warn');
+  }
+  checkRoom(); render();
+}
+
+function checkRoom(){
+  if(player===wumpus){addLog('The WUMPUS pounces — you are devoured!','danger');endGame(false,'eaten');return;}
+  if(pits.includes(player)){addLog('You plunge into a bottomless pit...','danger');endGame(false,'pit');}
+}
+
+function shootArrow(t){
+  if(!active||!ADJ[player].includes(t))return;
+  arrows--; revealed.add(t);
+  if(t===wumpus){
+    kills++;
+    addLog('YOUR ARROW STRIKES TRUE! The Wumpus is DEAD!','good');
+    endGame(true,'kill');
+  } else {
+    addLog('Your arrow vanishes into room '+(t+1)+'... miss.','warn');
+    if(Math.random()<0.25){
+      wumpus=ADJ[wumpus][rnd(ADJ[wumpus].length)];
+      addLog('A thunderous ROAR — the Wumpus moves!','warn');
+    }
+    if(arrows<=0){addLog('No arrows left. Darkness claims you...','danger');endGame(false,'noarrows');return;}
+    if(player===wumpus){addLog('The Wumpus charges at the noise!','danger');endGame(false,'eaten');return;}
+  }
+  render();
+}
+
+function endGame(win,reason){
+  active=false;
+  const ascii=document.getElementById('go-ascii');
+  const msg=document.getElementById('go-msg');
+  document.getElementById('overlay').classList.add('show');
+  if(win){
+    ascii.style.color='#27ae60';
+    ascii.textContent='\\(^o^)/\n  | |  \n  / \\';
+    msg.style.color='#2ecc71';
+    msg.innerHTML='WUMPUS SLAIN!<small>You survived the cave.</small>';
+  } else {
+    const m={eaten:['DEVOURED','The Wumpus feasts tonight.'],pit:['INTO THE ABYSS','No one heard you fall.'],noarrows:['OUT OF ARROWS','Darkness wins.']};
+    const[t,s]=m[reason]||['GAME OVER','Try again.'];
+    ascii.style.color='#c0392b';
+    ascii.textContent=' /\\_/\\ \n(>OW<)\n  | |';
+    msg.style.color='#e74c3c';
+    msg.innerHTML=t+'<small>'+s+'</small>';
+  }
+}
+
+initGame();
+</script>
+</body>
+</html>
